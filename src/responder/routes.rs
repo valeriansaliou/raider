@@ -878,6 +878,23 @@ pub fn post_dashboard_account_form_account(
 ) -> Redirect {
     let notify_balance_value = data.notify_balance == Some("1".to_string());
 
+    // Validate email address before storing it
+    // Notice: the stored email is later used verbatim as an SMTP envelope \
+    //   recipient and inside message headers/bodies (eg. payout and recovery \
+    //   notifications). The email validator alone still lets a bare CR or LF \
+    //   through, which would allow SMTP command/header injection, so any \
+    //   control character is refused as well.
+    if validate_email().validate(&data.email).is_ok() == false
+        || data.email.chars().any(|character| character.is_control()) == true
+    {
+        log::warn!(
+            "refused account update for user_id: {} due to invalid email",
+            auth.0
+        );
+
+        return Redirect::to("/dashboard/account/?result=failure");
+    }
+
     let update_result = if data.password.is_empty() == false {
         if auth_password_policy_check(&data.password) == true {
             diesel::update(account.filter(account_id.eq(auth.0)))
